@@ -3,6 +3,7 @@ import { getFirestore, Firestore } from 'firebase-admin/firestore';
 
 let app: App | undefined;
 let db: Firestore | undefined;
+let dbSettingsApplied = false;
 
 function getFirebaseAdmin(): { app: App; db: Firestore } {
     if (!app) {
@@ -31,6 +32,19 @@ function getFirebaseAdmin(): { app: App; db: Firestore } {
 
     if (!db) {
         db = getFirestore(app);
+    }
+
+    // Use REST transport instead of gRPC to avoid SSL/ALPN negotiation failures
+    // (error: "tlsv1 alert no application protocol") which can happen with
+    // certain proxies, firewalls, or Node.js/OpenSSL versions.
+    if (!dbSettingsApplied) {
+        try {
+            db.settings({ preferRest: true });
+        } catch {
+            // settings() may fail if Firestore was already used — that's OK,
+            // it means settings were already applied or defaults are in use.
+        }
+        dbSettingsApplied = true;
     }
 
     return { app, db };
