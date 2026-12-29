@@ -8,8 +8,12 @@ import { PROMPTS, parseJsonResponse, parseMarkdownResponse } from '@/prompts';
  * This eliminates the need for external API keys and keeps data local.
  */
 
-const OLLAMA_BASE_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
-const MODEL_NAME = process.env.OLLAMA_MODEL || 'mistral';
+function getOllamaConfig() {
+    return {
+        baseUrl: (process.env.OLLAMA_URL || 'http://localhost:11434').replace(/\/+$/, ''),
+        model: process.env.OLLAMA_MODEL || 'mistral',
+    };
+}
 
 interface OllamaResponse {
     model: string;
@@ -30,21 +34,23 @@ interface OllamaChatResponse {
 /**
  * Call Ollama API to generate text
  */
-async function generateWithOllama(prompt: string): Promise<string> {
+export async function generateWithOllama(prompt: string, numPredict: number = 2048): Promise<string> {
+    const { baseUrl, model } = getOllamaConfig();
     try {
-        const response = await fetch(`${OLLAMA_BASE_URL}/api/generate`, {
+        const response = await fetch(`${baseUrl}/api/generate`, {
             method: 'POST',
+            signal: AbortSignal.timeout(120000),
             headers: {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                model: MODEL_NAME,
+                model,
                 prompt: prompt,
                 stream: false,
                 options: {
                     temperature: 0.7,
                     top_p: 0.9,
-                    num_predict: 2048,
+                    num_predict: numPredict,
                 },
             }),
         });
@@ -66,14 +72,16 @@ async function generateWithOllama(prompt: string): Promise<string> {
  * Call Ollama Chat API for structured conversations
  */
 async function chatWithOllama(systemPrompt: string, userPrompt: string): Promise<string> {
+    const { baseUrl, model } = getOllamaConfig();
     try {
-        const response = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+        const response = await fetch(`${baseUrl}/api/chat`, {
             method: 'POST',
+            signal: AbortSignal.timeout(120000),
             headers: {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                model: MODEL_NAME,
+                model,
                 messages: [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: userPrompt },
@@ -104,15 +112,18 @@ async function chatWithOllama(systemPrompt: string, userPrompt: string): Promise
  * Check if Ollama is available
  */
 export async function isOllamaAvailable(): Promise<boolean> {
+    const { baseUrl, model } = getOllamaConfig();
     try {
-        const response = await fetch(`${OLLAMA_BASE_URL}/api/tags`, {
+        const response = await fetch(`${baseUrl}/api/tags`, {
             method: 'GET',
+            signal: AbortSignal.timeout(5000),
         });
 
         if (response.ok) {
             const data = await response.json() as { models: Array<{ name: string }> };
-            const hasModel = data.models?.some(m => m.name.includes('mistral'));
-            console.log(`[Ollama] Available: ${response.ok}, Has Mistral: ${hasModel}`);
+            const baseModelName = model.split(':')[0];
+            const hasModel = data.models?.some(m => m.name.includes(baseModelName));
+            console.log(`[Ollama] Available: ${response.ok}, Has ${model}: ${hasModel}`);
             return hasModel;
         }
         return false;
@@ -175,11 +186,12 @@ export async function scoreJobMatch(
             };
         }
 
+        const numericScore = Number(parsed.score);
         return {
-            score: Math.min(100, Math.max(0, parsed.score)),
-            reasoning: parsed.reasoning,
-            strengths: parsed.strengths || [],
-            gaps: parsed.gaps || [],
+            score: Number.isFinite(numericScore) ? Math.min(100, Math.max(0, numericScore)) : 50,
+            reasoning: parsed.reasoning || '',
+            strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
+            gaps: Array.isArray(parsed.gaps) ? parsed.gaps : [],
         };
     } catch (error) {
         console.error('Error scoring job match:', error);
@@ -604,64 +616,73 @@ export async function generateLatexResume(
         const edu = profile.education || [];
         const edu1 = edu[0] || { degree: 'Bachelor of Science in Computer Science', institution: 'University', location: '', graduationDate: '2020' };
 
-        // Build the LaTeX document by replacing placeholders
+        // Build the LaTeX document by replacing placeholders using callback replacers
+        // so `$` characters in user/AI text are never interpreted as replacement tokens.
+        const replacePlaceholder = (template: string, token: string, value: string) =>
+            template.replace(new RegExp(`\\{\\{${token}\\}\\}`, 'g'), () => value);
+
         let latex = LATEX_TEMPLATE;
 
         // Header info (constant)
-        latex = latex.replace(/\{\{NAME\}\}/g, escapeLatex(name));
-        latex = latex.replace(/\{\{EMAIL\}\}/g, escapeLatex(email));
-        latex = latex.replace(/\{\{PHONE\}\}/g, escapeLatex(phone));
-        latex = latex.replace(/\{\{LINKEDIN\}\}/g, escapeLatex(linkedin));
+        latex = replacePlaceholder(latex, 'NAME', escapeLatex(name));
+        latex = replacePlaceholder(latex, 'EMAIL', escapeLatex(email));
+        latex = replacePlaceholder(latex, 'PHONE', escapeLatex(phone));
+        latex = replacePlaceholder(latex, 'LINKEDIN', escapeLatex(linkedin));
 
-        // Summary (AI generated)
-        latex = latex.replace(/\{\{SUMMARY\}\}/g, parsed.summary);
+        // Summary (AI generated — escape unescaped LaTeX special chars safely)
+        const sanitizeAiField = (value: string | undefined) => {
+            if (!value) return '';
+            // Avoid double-escaping if the LLM already escaped \&, \%, \$, etc.
+            return escapeLatex(value.replace(/\\([&%$#_{}])/g, '$1'));
+        };
+        latex = replacePlaceholder(latex, 'SUMMARY', sanitizeAiField(parsed.summary));
 
         // Experience 1
-        latex = latex.replace(/\{\{EXP1_TITLE\}\}/g, escapeLatex(exp1.title));
-        latex = latex.replace(/\{\{EXP1_COMPANY\}\}/g, escapeLatex(exp1.company));
-        latex = latex.replace(/\{\{EXP1_LOCATION\}\}/g, escapeLatex(exp1.location || ''));
-        latex = latex.replace(/\{\{EXP1_DATES\}\}/g, `${exp1.startDate} -- ${exp1.current ? 'Present' : exp1.endDate}`);
-        latex = latex.replace(/\{\{EXP1_BULLETS\}\}/g, bulletsToLatex(parsed.exp1_bullets || []));
+        latex = replacePlaceholder(latex, 'EXP1_TITLE', escapeLatex(exp1.title));
+        latex = replacePlaceholder(latex, 'EXP1_COMPANY', escapeLatex(exp1.company));
+        latex = replacePlaceholder(latex, 'EXP1_LOCATION', escapeLatex(exp1.location || ''));
+        latex = replacePlaceholder(latex, 'EXP1_DATES', `${exp1.startDate || ''} -- ${exp1.current ? 'Present' : exp1.endDate || 'Present'}`);
+        latex = replacePlaceholder(latex, 'EXP1_BULLETS', bulletsToLatex(parsed.exp1_bullets || []));
 
         // Experience 2
-        latex = latex.replace(/\{\{EXP2_TITLE\}\}/g, escapeLatex(exp2.title));
-        latex = latex.replace(/\{\{EXP2_COMPANY\}\}/g, escapeLatex(exp2.company));
-        latex = latex.replace(/\{\{EXP2_LOCATION\}\}/g, escapeLatex(exp2.location || ''));
-        latex = latex.replace(/\{\{EXP2_DATES\}\}/g, `${exp2.startDate} -- ${exp2.current ? 'Present' : exp2.endDate}`);
-        latex = latex.replace(/\{\{EXP2_BULLETS\}\}/g, bulletsToLatex(parsed.exp2_bullets || []));
+        latex = replacePlaceholder(latex, 'EXP2_TITLE', escapeLatex(exp2.title));
+        latex = replacePlaceholder(latex, 'EXP2_COMPANY', escapeLatex(exp2.company));
+        latex = replacePlaceholder(latex, 'EXP2_LOCATION', escapeLatex(exp2.location || ''));
+        latex = replacePlaceholder(latex, 'EXP2_DATES', `${exp2.startDate || ''} -- ${exp2.current ? 'Present' : exp2.endDate || ''}`);
+        latex = replacePlaceholder(latex, 'EXP2_BULLETS', bulletsToLatex(parsed.exp2_bullets || []));
 
         // Experience 3
-        latex = latex.replace(/\{\{EXP3_TITLE\}\}/g, escapeLatex(exp3.title));
-        latex = latex.replace(/\{\{EXP3_COMPANY\}\}/g, escapeLatex(exp3.company));
-        latex = latex.replace(/\{\{EXP3_LOCATION\}\}/g, escapeLatex(exp3.location || ''));
-        latex = latex.replace(/\{\{EXP3_DATES\}\}/g, `${exp3.startDate} -- ${exp3.current ? 'Present' : exp3.endDate}`);
-        latex = latex.replace(/\{\{EXP3_BULLETS\}\}/g, bulletsToLatex(parsed.exp3_bullets || []));
+        latex = replacePlaceholder(latex, 'EXP3_TITLE', escapeLatex(exp3.title));
+        latex = replacePlaceholder(latex, 'EXP3_COMPANY', escapeLatex(exp3.company));
+        latex = replacePlaceholder(latex, 'EXP3_LOCATION', escapeLatex(exp3.location || ''));
+        latex = replacePlaceholder(latex, 'EXP3_DATES', `${exp3.startDate || ''} -- ${exp3.current ? 'Present' : exp3.endDate || ''}`);
+        latex = replacePlaceholder(latex, 'EXP3_BULLETS', bulletsToLatex(parsed.exp3_bullets || []));
 
         // Project 1
-        latex = latex.replace(/\{\{PROJ1_NAME\}\}/g, escapeLatex(proj1.name));
-        latex = latex.replace(/\{\{PROJ1_TECH\}\}/g, escapeLatex(Array.isArray(proj1.technologies) ? proj1.technologies.join(', ') : ''));
-        latex = latex.replace(/\{\{PROJ1_DATE\}\}/g, '2023');
-        latex = latex.replace(/\{\{PROJ1_BULLETS\}\}/g, bulletsToLatex(parsed.proj1_bullets || []));
+        latex = replacePlaceholder(latex, 'PROJ1_NAME', escapeLatex(proj1.name));
+        latex = replacePlaceholder(latex, 'PROJ1_TECH', escapeLatex(Array.isArray(proj1.technologies) ? proj1.technologies.join(', ') : ''));
+        latex = replacePlaceholder(latex, 'PROJ1_DATE', '2023');
+        latex = replacePlaceholder(latex, 'PROJ1_BULLETS', bulletsToLatex(parsed.proj1_bullets || []));
 
         // Project 2
-        latex = latex.replace(/\{\{PROJ2_NAME\}\}/g, escapeLatex(proj2.name));
-        latex = latex.replace(/\{\{PROJ2_TECH\}\}/g, escapeLatex(Array.isArray(proj2.technologies) ? proj2.technologies.join(', ') : ''));
-        latex = latex.replace(/\{\{PROJ2_DATE\}\}/g, '2022');
-        latex = latex.replace(/\{\{PROJ2_BULLETS\}\}/g, bulletsToLatex(parsed.proj2_bullets || []));
+        latex = replacePlaceholder(latex, 'PROJ2_NAME', escapeLatex(proj2.name));
+        latex = replacePlaceholder(latex, 'PROJ2_TECH', escapeLatex(Array.isArray(proj2.technologies) ? proj2.technologies.join(', ') : ''));
+        latex = replacePlaceholder(latex, 'PROJ2_DATE', '2022');
+        latex = replacePlaceholder(latex, 'PROJ2_BULLETS', bulletsToLatex(parsed.proj2_bullets || []));
 
         // Skills (AI ordered/generated)
-        latex = latex.replace(/\{\{SKILLS_LANGUAGES\}\}/g, parsed.skills_languages || '');
-        latex = latex.replace(/\{\{SKILLS_FRAMEWORKS\}\}/g, parsed.skills_frameworks || '');
-        latex = latex.replace(/\{\{SKILLS_CLOUD\}\}/g, parsed.skills_cloud || '');
-        latex = latex.replace(/\{\{SKILLS_DATABASES\}\}/g, parsed.skills_databases || '');
-        latex = latex.replace(/\{\{SKILLS_TOOLS\}\}/g, parsed.skills_tools || '');
+        latex = replacePlaceholder(latex, 'SKILLS_LANGUAGES', sanitizeAiField(parsed.skills_languages));
+        latex = replacePlaceholder(latex, 'SKILLS_FRAMEWORKS', sanitizeAiField(parsed.skills_frameworks));
+        latex = replacePlaceholder(latex, 'SKILLS_CLOUD', sanitizeAiField(parsed.skills_cloud));
+        latex = replacePlaceholder(latex, 'SKILLS_DATABASES', sanitizeAiField(parsed.skills_databases));
+        latex = replacePlaceholder(latex, 'SKILLS_TOOLS', sanitizeAiField(parsed.skills_tools));
 
         // Education
-        latex = latex.replace(/\{\{EDU1_INSTITUTION\}\}/g, escapeLatex(edu1.institution));
-        latex = latex.replace(/\{\{EDU1_DEGREE\}\}/g, escapeLatex(edu1.degree));
-        latex = latex.replace(/\{\{EDU1_LOCATION\}\}/g, escapeLatex(edu1.location || ''));
-        latex = latex.replace(/\{\{EDU1_DATE\}\}/g, edu1.graduationDate || '');
-        latex = latex.replace(/\{\{EDU1_BULLETS\}\}/g, bulletsToLatex(parsed.edu1_bullets || []));
+        latex = replacePlaceholder(latex, 'EDU1_INSTITUTION', escapeLatex(edu1.institution));
+        latex = replacePlaceholder(latex, 'EDU1_DEGREE', escapeLatex(edu1.degree));
+        latex = replacePlaceholder(latex, 'EDU1_LOCATION', escapeLatex(edu1.location || ''));
+        latex = replacePlaceholder(latex, 'EDU1_DATE', escapeLatex(edu1.graduationDate || ''));
+        latex = replacePlaceholder(latex, 'EDU1_BULLETS', bulletsToLatex(parsed.edu1_bullets || []));
 
         return {
             latex,

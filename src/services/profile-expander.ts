@@ -81,6 +81,19 @@ const PROFILE_MAPPINGS: Record<string, string[]> = {
         'technical lead', 'team lead', 'development manager',
         'director of engineering', 'vp of engineering', 'head of engineering',
     ],
+
+    // Research / PhD / Academic
+    'research scientist': [
+        'research scientist', 'research engineer', 'applied scientist',
+        'phd candidate', 'phd student', 'doctoral researcher',
+        'industrial phd', 'early stage researcher', 'postdoctoral researcher',
+    ],
+
+    'phd': [
+        'phd', 'phd student', 'phd candidate', 'phd position', 'doctoral',
+        'doctoral researcher', 'industrial phd', 'doctoral fellow',
+        'early stage researcher', 'marie curie', 'msca', 'research fellow',
+    ],
 };
 
 // Normalize profile input

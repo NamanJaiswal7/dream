@@ -1,7 +1,9 @@
 import { adapterRegistry } from '@/adapters';
 import { storageService } from '@/services/storage';
 import { Job, JobSearchParams, RawJobListing } from '@/types';
-import { generateJobHash, normalizeLocation } from '@/lib/utils';
+import { normalizeLocation } from '@/lib/utils';
+import { generateJobHash } from '@/lib/server-utils';
+import { detectVisaSponsorship } from '@/lib/visa-detector';
 
 /**
  * Scraper Service
@@ -161,6 +163,12 @@ export async function fetchJobsFromSource(
 function rawJobToJob(raw: RawJobListing, hash: string): Omit<Job, 'id' | 'createdAt' | 'updatedAt'> {
     const location = normalizeLocation(raw.location);
 
+    // Prefer adapter-provided visa status (e.g., Arbeitnow's native flag),
+    // otherwise detect from description text
+    const visaSponsorship = raw.visaSponsorship && raw.visaSponsorship !== 'unknown'
+        ? raw.visaSponsorship
+        : detectVisaSponsorship(raw.description);
+
     return {
         externalId: raw.externalId,
         title: raw.title,
@@ -173,23 +181,22 @@ function rawJobToJob(raw: RawJobListing, hash: string): Omit<Job, 'id' | 'create
         fetchedAt: new Date(),
         deduplicationHash: hash,
         status: 'active',
+        visaSponsorship,
     };
 }
 
 /**
- * Get default search parameters from environment
+ * Get default search parameters from user profile/settings/env (no hardcoded personal region)
  */
 export function getDefaultSearchParams(): JobSearchParams {
-    const titles = process.env.DEFAULT_JOB_TITLES?.split(',').map(t => t.trim()) || [
+    const titles = process.env.DEFAULT_JOB_TITLES?.split(',').map(t => t.trim()).filter(Boolean) || [
         'Software Engineer',
         'Full Stack Developer',
-        'Frontend Developer',
+        'Data Scientist',
     ];
 
-    const locations = process.env.DEFAULT_LOCATIONS?.split(',').map(l => l.trim()) || [
-        'Lithuania',
+    const locations = process.env.DEFAULT_LOCATIONS?.split(',').map(l => l.trim()).filter(Boolean) || [
         'Remote',
-        'European Union',
     ];
 
     return {

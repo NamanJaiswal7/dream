@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert, App } from 'firebase-admin/app';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
+import { normalizePrivateKey } from '@/lib/server-utils';
 
 let app: App | undefined;
 let db: Firestore | undefined;
@@ -14,7 +15,7 @@ function getFirebaseAdmin(): { app: App; db: Firestore } {
         } else {
             const projectId = process.env.FIREBASE_PROJECT_ID;
             const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-            const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+            const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
 
             if (!projectId || !clientEmail || !privateKey) {
                 throw new Error('Missing Firebase Admin credentials. Check environment variables.');
@@ -48,6 +49,30 @@ function getFirebaseAdmin(): { app: App; db: Firestore } {
     }
 
     return { app, db };
+}
+
+function isRealValue(value?: string): boolean {
+    if (!value) return false;
+    const lower = value.trim().toLowerCase();
+    return (
+        lower.length > 0 &&
+        !lower.includes('your-') &&
+        !lower.includes('your_key_here') &&
+        lower !== '...'
+    );
+}
+
+/**
+ * Returns true only when real (non-placeholder) Firebase Admin credentials are set.
+ * When false, StorageService automatically uses zero-config local JSON storage.
+ */
+export function isFirebaseConfigured(): boolean {
+    if (process.env.FORCE_LOCAL_STORAGE === 'true') return false;
+    return (
+        isRealValue(process.env.FIREBASE_PROJECT_ID) &&
+        isRealValue(process.env.FIREBASE_CLIENT_EMAIL) &&
+        isRealValue(process.env.FIREBASE_PRIVATE_KEY)
+    );
 }
 
 export function getDb(): Firestore {

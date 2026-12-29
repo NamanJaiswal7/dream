@@ -48,7 +48,7 @@ export async function POST(request: Request) {
         const {
             adapter: adapterName,
             titles = ['Software Engineer'],
-            locations = ['Lithuania', 'Remote'],
+            locations = ['Remote'],
             remoteOnly = false,
             maxResults = 0, // 0 = unlimited fetching
         } = body;

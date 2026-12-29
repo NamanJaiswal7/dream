@@ -70,6 +70,10 @@ export async function POST(request: NextRequest) {
             education: body.education || [],
             projects: body.projects || [],
             certifications: body.certifications || [],
+            researchInterests: body.researchInterests || [],
+            publications: body.publications || [],
+            theses: body.theses || [],
+            academicReferences: body.academicReferences || [],
             preferences: body.preferences || {
                 roles: [],
                 locations: [],
@@ -121,6 +125,10 @@ export async function PUT(request: NextRequest) {
         if (body.education) updates.education = body.education;
         if (body.projects) updates.projects = body.projects;
         if (body.certifications) updates.certifications = body.certifications;
+        if (body.researchInterests !== undefined) updates.researchInterests = body.researchInterests;
+        if (body.publications !== undefined) updates.publications = body.publications;
+        if (body.theses !== undefined) updates.theses = body.theses;
+        if (body.academicReferences !== undefined) updates.academicReferences = body.academicReferences;
         if (body.preferences) updates.preferences = body.preferences;
 
         const profile = await storageService.updateProfile(userId, updates);

@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 async function compileLatexToPdf(latex: string): Promise<ArrayBuffer> {
     const response = await fetch('https://latex.ytotech.com/builds/sync', {
         method: 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             compiler: 'pdflatex',

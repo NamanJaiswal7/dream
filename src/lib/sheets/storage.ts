@@ -1,5 +1,6 @@
 import { google } from 'googleapis';
-import { Job, DateOrTimestamp } from '@/types';
+import { Job, DateOrTimestamp, VisaSponsorshipStatus } from '@/types';
+import { normalizePrivateKey } from '@/lib/server-utils';
 
 /**
  * Google Sheets fallback storage adapter
@@ -17,7 +18,7 @@ let sheetsClient: ReturnType<typeof google.sheets> | null = null;
 function getSheetsClient() {
     if (!sheetsClient) {
         const clientEmail = process.env.GOOGLE_SHEETS_CLIENT_EMAIL;
-        const privateKey = process.env.GOOGLE_SHEETS_PRIVATE_KEY?.replace(/\\n/g, '\n');
+        const privateKey = normalizePrivateKey(process.env.GOOGLE_SHEETS_PRIVATE_KEY);
 
         if (!clientEmail || !privateKey) {
             throw new Error('Google Sheets credentials not configured');
@@ -61,6 +62,15 @@ function dateToString(date: DateOrTimestamp): string {
     return new Date().toISOString();
 }
 
+function safeJsonParse<T>(value: string | undefined, fallback: T): T {
+    if (!value) return fallback;
+    try {
+        return JSON.parse(value) as T;
+    } catch {
+        return fallback;
+    }
+}
+
 // Convert row to Job object
 function rowToJob(row: string[], headers: string[]): Job {
     const obj: Record<string, string> = {};
@@ -68,25 +78,30 @@ function rowToJob(row: string[], headers: string[]): Job {
         obj[header] = row[index] || '';
     });
 
+    const visa = obj.visaSponsorship;
+    const visaSponsorship: VisaSponsorshipStatus =
+        visa === 'yes' || visa === 'no' || visa === 'unknown' ? visa : 'unknown';
+
     return {
         id: obj.id,
         externalId: obj.externalId,
         title: obj.title,
         company: obj.company,
         description: obj.description,
-        location: JSON.parse(obj.location || '{}'),
+        location: safeJsonParse<Job['location']>(obj.location, { type: 'onsite' }),
         source: obj.source,
         sourceUrl: obj.sourceUrl,
-        postedAt: new Date(obj.postedAt),
-        fetchedAt: new Date(obj.fetchedAt),
-        salary: obj.salary ? JSON.parse(obj.salary) : undefined,
-        requirements: obj.requirements ? JSON.parse(obj.requirements) : undefined,
-        benefits: obj.benefits ? JSON.parse(obj.benefits) : undefined,
-        companyInfo: obj.companyInfo ? JSON.parse(obj.companyInfo) : undefined,
+        postedAt: new Date(obj.postedAt || Date.now()),
+        fetchedAt: new Date(obj.fetchedAt || Date.now()),
+        salary: obj.salary ? safeJsonParse<Job['salary']>(obj.salary, undefined) : undefined,
+        requirements: obj.requirements ? safeJsonParse<string[] | undefined>(obj.requirements, undefined) : undefined,
+        benefits: obj.benefits ? safeJsonParse<string[] | undefined>(obj.benefits, undefined) : undefined,
+        companyInfo: obj.companyInfo ? safeJsonParse<Job['companyInfo']>(obj.companyInfo, undefined) : undefined,
         deduplicationHash: obj.deduplicationHash,
-        status: obj.status as Job['status'],
-        createdAt: new Date(obj.createdAt),
-        updatedAt: new Date(obj.updatedAt),
+        status: (obj.status as Job['status']) || 'active',
+        visaSponsorship,
+        createdAt: new Date(obj.createdAt || Date.now()),
+        updatedAt: new Date(obj.updatedAt || Date.now()),
     };
 }
 
@@ -109,6 +124,7 @@ function jobToRow(job: Job): string[] {
         job.companyInfo ? JSON.stringify(job.companyInfo) : '',
         job.deduplicationHash,
         job.status,
+        job.visaSponsorship || 'unknown',
         dateToString(job.createdAt),
         dateToString(job.updatedAt),
     ];
@@ -117,7 +133,8 @@ function jobToRow(job: Job): string[] {
 const JOB_HEADERS = [
     'id', 'externalId', 'title', 'company', 'description', 'location',
     'source', 'sourceUrl', 'postedAt', 'fetchedAt', 'salary', 'requirements',
-    'benefits', 'companyInfo', 'deduplicationHash', 'status', 'createdAt', 'updatedAt'
+    'benefits', 'companyInfo', 'deduplicationHash', 'status', 'visaSponsorship',
+    'createdAt', 'updatedAt'
 ];
 
 export class GoogleSheetsStorage {

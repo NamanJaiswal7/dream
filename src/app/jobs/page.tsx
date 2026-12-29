@@ -39,7 +39,7 @@ interface ContentModalProps {
     isSavedDocument?: boolean;
 }
 
-function ContentModal({ isOpen, onClose, onSave, title, content, type, jobTitle, company, jobId, isSavedDocument }: ContentModalProps) {
+function ContentModal({ isOpen, onClose, onSave, title, content, type, jobTitle, company, isSavedDocument }: ContentModalProps) {
     const [editableContent, setEditableContent] = useState(content);
     const [isEditing, setIsEditing] = useState(false);
     const [aiPrompt, setAiPrompt] = useState('');
@@ -85,11 +85,10 @@ function ContentModal({ isOpen, onClose, onSave, title, content, type, jobTitle,
 
         setIsRefining(true);
         try {
-            const response = await fetch('http://localhost:11434/api/generate', {
+            const response = await fetch('/api/ai/refine', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    model: 'mistral',
                     prompt: `You are helping to refine a ${type === 'resume' ? 'resume' : 'cover letter'}.
 
 Current document:
@@ -98,14 +97,15 @@ ${editableContent}
 User's request: ${aiPrompt}
 
 Please provide the updated version of the document based on the user's request. Only output the updated document content, no explanations.`,
-                    stream: false,
-                    options: { temperature: 0.7, num_predict: 2048 },
+                    numPredict: 2048,
                 }),
             });
 
             const data = await response.json();
-            if (data.response) {
+            if (response.ok && data.response) {
                 setEditableContent(data.response);
+            } else {
+                alert(data.error || 'Failed to refine content. Ensure Ollama is running.');
             }
         } catch (error) {
             console.error('Error refining content:', error);
@@ -237,7 +237,7 @@ Please provide the updated version of the document based on the user's request. 
                 yPosition += 3;
             } else {
                 // Regular text - handle bold markers
-                let processedLine = line.replace(/\*\*(.*?)\*\*/g, '$1');
+                const processedLine = line.replace(/\*\*(.*?)\*\*/g, '$1');
                 const wrappedLines = pdf.splitTextToSize(processedLine, contentWidth);
 
                 for (const wrappedLine of wrappedLines) {
@@ -329,7 +329,7 @@ Please provide the updated version of the document based on the user's request. 
                         </Button>
                     </div>
                     <p className="text-xs text-slate-500 mt-2">
-                        💡 Try: "Make it shorter", "Emphasize my Python skills", "Add more quantifiable achievements"
+                        Try: &quot;Make it shorter&quot;, &quot;Emphasize my Python skills&quot;, &quot;Add more quantifiable achievements&quot;
                     </p>
                 </div>
 
@@ -463,6 +463,7 @@ export default function JobsPage() {
         if (f.location) params.append('location', f.location);
         if (f.remote !== undefined) params.append('remote', String(f.remote));
         if (f.source) params.append('source', f.source);
+        if (f.visaSponsorship) params.append('visaSponsorship', f.visaSponsorship);
         if (f.sortBy) params.append('sortBy', f.sortBy);
         if (f.sortOrder) params.append('sortOrder', f.sortOrder);
         if (f.page) params.append('page', String(f.page));
@@ -590,32 +591,19 @@ export default function JobsPage() {
         if (!job) return;
 
         try {
-            const response = await fetch('/api/ai/test', {
+            const response = await fetch('/api/ai/score', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    profile: {
-                        name: profile.personalDetails?.fullName || 'User',
-                        headline: profile.preferences?.roles?.[0] || 'Software Engineer',
-                        summary: profile.summary || '',
-                        skills: profile.skills || [],
-                        experience: profile.experience || [],
-                        education: profile.education || [],
-                    },
-                    job: {
-                        id: job.id,
-                        title: job.title,
-                        company: job.company,
-                        description: job.description || `${job.title} at ${job.company}`,
-                        location: typeof job.location === 'string' ? job.location : `${job.location?.city || ''}, ${job.location?.country || ''}`,
-                    },
+                    jobId: job.id,
+                    userId: profile.userId,
                 }),
             });
 
             const data = await response.json();
 
             if (data.success && data.data) {
-                setJobs(jobs.map(j =>
+                setJobs(prev => prev.map(j =>
                     j.id === jobId
                         ? {
                             ...j,
@@ -626,6 +614,8 @@ export default function JobsPage() {
                         }
                         : j
                 ));
+            } else {
+                alert(data.error || 'Failed to score job. Ensure Ollama is running.');
             }
         } catch (error) {
             console.error('Error scoring job:', error);
@@ -676,137 +666,6 @@ export default function JobsPage() {
         });
     };
 
-    const handleGenerateResumeOld = async (userJobId: string, jobId: string) => {
-        if (!profile) {
-            alert('Please create a profile first to generate a resume');
-            return;
-        }
-
-        const job = jobs.find(j => j.id === jobId);
-        if (!job) return;
-
-        setGeneratingFor({ jobId, type: 'resume' });
-
-        try {
-            // Check for saved document first
-            const savedDocResponse = await fetch(`/api/documents?jobId=${jobId}&type=resume`);
-            const savedDoc = await savedDocResponse.json();
-
-            if (savedDoc.success && savedDoc.data) {
-                // Use saved document
-                setModal({
-                    isOpen: true,
-                    title: `Resume - ${job.title}`,
-                    content: savedDoc.data.content,
-                    type: 'resume',
-                    jobTitle: job.title,
-                    company: job.company,
-                    jobId: jobId,
-                    isSavedDocument: true,
-                });
-                setGeneratingFor(null);
-                return;
-            }
-
-            // Generate new document
-            const scoreResponse = await fetch('/api/ai/test', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    profile: {
-                        name: profile.personalDetails?.fullName || 'User',
-                        headline: profile.preferences?.roles?.[0] || 'Software Engineer',
-                        summary: profile.summary || '',
-                        skills: profile.skills || [],
-                    },
-                    job: {
-                        title: job.title,
-                        company: job.company,
-                        description: job.description || `${job.title} position at ${job.company}`,
-                    },
-                }),
-            });
-
-            const scoreData = await scoreResponse.json();
-
-            const resumeContent = `# ${profile.personalDetails?.fullName || 'Your Name'}
-
-${profile.personalDetails?.email || 'email@example.com'} | ${profile.personalDetails?.phone || ''} | ${profile.personalDetails?.location || ''}
-${profile.personalDetails?.linkedIn ? `LinkedIn: ${profile.personalDetails.linkedIn}` : ''} ${profile.personalDetails?.github ? `| GitHub: ${profile.personalDetails.github}` : ''}
-
----
-
-## Professional Summary
-
-${profile.summary || 'Experienced professional with a strong background in software development and problem-solving.'}
-
----
-
-## Skills
-
-${(profile.skills || ['JavaScript', 'React', 'Node.js']).join(' • ')}
-
----
-
-## Experience
-
-${(profile.experience || []).map(exp => `### ${exp.title}
-**${exp.company}** | ${exp.location || 'Remote'}
-${exp.startDate} - ${exp.current ? 'Present' : exp.endDate || 'Present'}
-
-${exp.description || ''}
-
-${(exp.achievements || []).map(a => `- ${a}`).join('\n')}
-`).join('\n') || '### Software Engineer\n**Company Name** | Location\n2020 - Present\n\n- Developed and maintained web applications\n- Collaborated with cross-functional teams'}
-
----
-
-## Education
-
-${(profile.education || []).map(edu => `### ${edu.degree}
-**${edu.institution}** | ${edu.graduationDate || ''}`).join('\n\n') || '### Bachelor of Science in Computer Science\n**University Name** | 2020'}
-
----
-
-## Tailored Analysis for ${job.title} at ${job.company}
-
-**Match Score: ${scoreData.data?.score || 'N/A'}%**
-
-${scoreData.data?.reasoning || 'Analysis not available'}
-
-**Key Strengths:**
-${(scoreData.data?.strengths || ['Strong technical background', 'Relevant experience']).map((s: string) => `- ${s}`).join('\n')}
-
-**Areas to Address:**
-${(scoreData.data?.gaps || ['Consider highlighting specific achievements']).map((g: string) => `- ${g}`).join('\n')}
-`;
-
-            setModal({
-                isOpen: true,
-                title: `Resume - ${job.title}`,
-                content: resumeContent,
-                type: 'resume',
-                jobTitle: job.title,
-                company: job.company,
-                jobId: jobId,
-                isSavedDocument: false,
-            });
-
-            if (scoreData.success && scoreData.data) {
-                setJobs(jobs.map(j =>
-                    j.id === jobId
-                        ? { ...j, matchScore: scoreData.data.score, matchReasoning: scoreData.data.reasoning }
-                        : j
-                ));
-            }
-        } catch (error) {
-            console.error('Error generating resume:', error);
-            alert('Failed to generate resume. Ensure Ollama is running.');
-        } finally {
-            setGeneratingFor(null);
-        }
-    };
-
     const handleGenerateCoverLetter = async (userJobId: string, jobId: string) => {
         if (!profile) {
             alert('Please create a profile first to generate a cover letter');
@@ -839,12 +698,11 @@ ${(scoreData.data?.gaps || ['Consider highlighting specific achievements']).map(
                 return;
             }
 
-            // Generate new document
-            const response = await fetch('http://localhost:11434/api/generate', {
+            // Generate new document via server API route (works in Docker & remote setups)
+            const response = await fetch('/api/ai/refine', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    model: 'mistral',
                     prompt: `Write a professional cover letter for ${profile.personalDetails?.fullName || 'the candidate'} applying for the ${job.title} position at ${job.company}.
 
 Candidate Background:
@@ -865,8 +723,7 @@ Write a compelling 3-4 paragraph cover letter that:
 4. Ends with a confident call to action
 
 Use a professional but personable tone.`,
-                    stream: false,
-                    options: { temperature: 0.7, num_predict: 1024 },
+                    numPredict: 1024,
                 }),
             });
 
@@ -1117,8 +974,9 @@ ${profile.personalDetails?.linkedIn || ''}
                                 ...j,
                                 isScoring: scoringJobId === j.id,
                                 isGenerating: generatingFor?.jobId === j.id,
-                            })) as any}
+                            }))}
                             onStatusChange={handleStatusChange}
+                            onScoreJob={handleScoreJob}
                             onGenerateResume={handleGenerateResume}
                             onGenerateCoverLetter={handleGenerateCoverLetter}
                             onToggleFavorite={handleToggleFavorite}

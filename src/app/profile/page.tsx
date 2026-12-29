@@ -1,13 +1,21 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Header } from '@/components/layout/header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Save, Plus, Trash2, Loader2 } from 'lucide-react';
-import { UserProfile, Experience, Education, Project, Certification } from '@/types';
+import { Save, Plus, Trash2, Loader2, Upload, Sparkles, BookOpen, GraduationCap, Users } from 'lucide-react';
+import {
+    UserProfile,
+    Experience,
+    Education,
+    Project,
+    Publication,
+    Thesis,
+    AcademicReference,
+} from '@/types';
 import { generateId } from '@/lib/utils';
 
 export default function ProfilePage() {
@@ -20,6 +28,9 @@ export default function ProfilePage() {
             linkedIn: '',
             github: '',
             portfolio: '',
+            googleScholar: '',
+            orcid: '',
+            workAuthorization: '',
         },
         summary: '',
         skills: [],
@@ -27,6 +38,10 @@ export default function ProfilePage() {
         education: [],
         projects: [],
         certifications: [],
+        researchInterests: [],
+        publications: [],
+        theses: [],
+        academicReferences: [],
         preferences: {
             roles: [],
             locations: [],
@@ -35,9 +50,13 @@ export default function ProfilePage() {
     });
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
+    const [isParsingCv, setIsParsingCv] = useState(false);
+    const [cvStatus, setCvStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+    const cvInputRef = useRef<HTMLInputElement>(null);
     const [newSkill, setNewSkill] = useState('');
     const [newRole, setNewRole] = useState('');
     const [newLocation, setNewLocation] = useState('');
+    const [newResearchInterest, setNewResearchInterest] = useState('');
     const [hasProfile, setHasProfile] = useState(false);
 
     useEffect(() => {
@@ -245,6 +264,111 @@ export default function ProfilePage() {
         });
     };
 
+    const handleCvUpload = async (file: File) => {
+        setIsParsingCv(true);
+        setCvStatus(null);
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch('/api/profile/parse-cv', {
+                method: 'POST',
+                body: formData,
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                setCvStatus({
+                    type: 'error',
+                    text: json.error || 'Failed to parse CV.',
+                });
+                return;
+            }
+            setProfile(prev => ({
+                ...prev,
+                ...json.data,
+                personalDetails: {
+                    ...(prev.personalDetails || { fullName: '', email: '', location: '' }),
+                    ...json.data.personalDetails,
+                },
+            }));
+            setCvStatus({
+                type: 'success',
+                text: json.message || 'CV parsed! Review the fields below and click Save Profile.',
+            });
+        } catch (error) {
+            console.error('Error uploading CV:', error);
+            setCvStatus({ type: 'error', text: 'Network error while parsing CV.' });
+        } finally {
+            setIsParsingCv(false);
+            if (cvInputRef.current) cvInputRef.current.value = '';
+        }
+    };
+
+    const addResearchInterest = () => {
+        const val = newResearchInterest.trim();
+        if (val && !profile.researchInterests?.includes(val)) {
+            setProfile({
+                ...profile,
+                researchInterests: [...(profile.researchInterests || []), val],
+            });
+            setNewResearchInterest('');
+        }
+    };
+
+    const removeResearchInterest = (topic: string) => {
+        setProfile({
+            ...profile,
+            researchInterests: (profile.researchInterests || []).filter(t => t !== topic),
+        });
+    };
+
+    const addPublication = () => {
+        const pub: Publication = { id: generateId(), title: '', venue: '', year: '', authors: '', url: '', summary: '' };
+        setProfile({ ...profile, publications: [...(profile.publications || []), pub] });
+    };
+
+    const updatePublication = (id: string, updates: Partial<Publication>) => {
+        setProfile({
+            ...profile,
+            publications: (profile.publications || []).map(p => (p.id === id ? { ...p, ...updates } : p)),
+        });
+    };
+
+    const removePublication = (id: string) => {
+        setProfile({ ...profile, publications: (profile.publications || []).filter(p => p.id !== id) });
+    };
+
+    const addThesis = () => {
+        const thesis: Thesis = { id: generateId(), title: '', degree: '', institution: '', year: '', advisor: '', summary: '', url: '' };
+        setProfile({ ...profile, theses: [...(profile.theses || []), thesis] });
+    };
+
+    const updateThesis = (id: string, updates: Partial<Thesis>) => {
+        setProfile({
+            ...profile,
+            theses: (profile.theses || []).map(t => (t.id === id ? { ...t, ...updates } : t)),
+        });
+    };
+
+    const removeThesis = (id: string) => {
+        setProfile({ ...profile, theses: (profile.theses || []).filter(t => t.id !== id) });
+    };
+
+    const addReference = () => {
+        const ref: AcademicReference = { id: generateId(), name: '', title: '', institution: '', email: '', relationship: '' };
+        setProfile({ ...profile, academicReferences: [...(profile.academicReferences || []), ref] });
+    };
+
+    const updateReference = (id: string, updates: Partial<AcademicReference>) => {
+        setProfile({
+            ...profile,
+            academicReferences: (profile.academicReferences || []).map(r => (r.id === id ? { ...r, ...updates } : r)),
+        });
+    };
+
+    const removeReference = (id: string) => {
+        setProfile({ ...profile, academicReferences: (profile.academicReferences || []).filter(r => r.id !== id) });
+    };
+
     if (isLoading) {
         return (
             <div className="min-h-screen flex items-center justify-center">
@@ -271,6 +395,60 @@ export default function ProfilePage() {
             />
 
             <div className="p-6 space-y-6 max-w-4xl">
+                {/* Upload CV / Resume */}
+                <Card className="border-blue-200 bg-blue-50/40">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <Sparkles className="h-5 w-5 text-blue-600" />
+                            Quick Setup: Upload Your CV / Resume
+                        </CardTitle>
+                        <CardDescription>
+                            Upload a PDF, TXT, or Markdown (.md) CV and Ollama AI will auto-fill your profile, skills, experience, publications, and research interests.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <input
+                                ref={cvInputRef}
+                                type="file"
+                                accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown"
+                                className="hidden"
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleCvUpload(file);
+                                }}
+                            />
+                            <Button
+                                type="button"
+                                onClick={() => cvInputRef.current?.click()}
+                                disabled={isParsingCv}
+                                className="bg-blue-600 hover:bg-blue-700"
+                            >
+                                {isParsingCv ? (
+                                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                ) : (
+                                    <Upload className="h-4 w-4 mr-2" />
+                                )}
+                                {isParsingCv ? 'Parsing CV with AI...' : 'Upload CV (PDF / TXT / MD)'}
+                            </Button>
+                            <span className="text-xs text-slate-600">
+                                Max 10 MB • Parsed locally via Ollama • Always review before saving
+                            </span>
+                        </div>
+                        {cvStatus && (
+                            <p
+                                className={`mt-3 text-sm px-3 py-2 rounded-md ${
+                                    cvStatus.type === 'success'
+                                        ? 'bg-green-50 text-green-700 border border-green-200'
+                                        : 'bg-red-50 text-red-700 border border-red-200'
+                                }`}
+                            >
+                                {cvStatus.text}
+                            </p>
+                        )}
+                    </CardContent>
+                </Card>
+
                 {/* Personal Details */}
                 <Card>
                     <CardHeader>
@@ -328,7 +506,7 @@ export default function ProfilePage() {
                                     ...profile,
                                     personalDetails: { ...profile.personalDetails!, location: e.target.value },
                                 })}
-                                placeholder="Vilnius, Lithuania"
+                                placeholder="City, Country"
                             />
                         </div>
                         <div>
@@ -357,7 +535,7 @@ export default function ProfilePage() {
                                 placeholder="https://github.com/johndoe"
                             />
                         </div>
-                        <div className="col-span-2">
+                        <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">
                                 Portfolio
                             </label>
@@ -367,7 +545,46 @@ export default function ProfilePage() {
                                     ...profile,
                                     personalDetails: { ...profile.personalDetails!, portfolio: e.target.value },
                                 })}
-                                placeholder="https://johndoe.com"
+                                placeholder="https://yourwebsite.com"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-1">
+                                Work Authorization (Optional)
+                            </label>
+                            <Input
+                                value={profile.personalDetails?.workAuthorization || ''}
+                                onChange={(e) => setProfile({
+                                    ...profile,
+                                    personalDetails: { ...profile.personalDetails!, workAuthorization: e.target.value },
+                                })}
+                                placeholder="e.g., EU Work Permit, US Citizen, Open to Sponsorship"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-1">
+                                Google Scholar (Optional)
+                            </label>
+                            <Input
+                                value={profile.personalDetails?.googleScholar || ''}
+                                onChange={(e) => setProfile({
+                                    ...profile,
+                                    personalDetails: { ...profile.personalDetails!, googleScholar: e.target.value },
+                                })}
+                                placeholder="https://scholar.google.com/..."
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-1">
+                                ORCID (Optional)
+                            </label>
+                            <Input
+                                value={profile.personalDetails?.orcid || ''}
+                                onChange={(e) => setProfile({
+                                    ...profile,
+                                    personalDetails: { ...profile.personalDetails!, orcid: e.target.value },
+                                })}
+                                placeholder="0000-0000-0000-0000"
                             />
                         </div>
                     </CardContent>
@@ -690,7 +907,7 @@ export default function ProfilePage() {
                                     value={newLocation}
                                     onChange={(e) => setNewLocation(e.target.value)}
                                     onKeyDown={(e) => e.key === 'Enter' && addPreferredLocation()}
-                                    placeholder="e.g., Lithuania, Remote"
+                                    placeholder="e.g., Germany, United Kingdom, Remote"
                                     className="flex-1"
                                 />
                                 <Button onClick={addPreferredLocation}>
@@ -711,6 +928,160 @@ export default function ProfilePage() {
                                 ))}
                             </div>
                         </div>
+                    </CardContent>
+                </Card>
+
+                {/* Academic Profile: Research Interests */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <GraduationCap className="h-5 w-5 text-indigo-600" />
+                            Research Interests (For PhD Discovery)
+                        </CardTitle>
+                        <CardDescription>
+                            Topics used to find matching Industrial PhD and University PhD openings
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex gap-2 mb-4">
+                            <Input
+                                value={newResearchInterest}
+                                onChange={(e) => setNewResearchInterest(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && addResearchInterest()}
+                                placeholder="e.g., Machine Learning, Robotics, Natural Language Processing"
+                                className="flex-1"
+                            />
+                            <Button onClick={addResearchInterest}>
+                                <Plus className="h-4 w-4" />
+                            </Button>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {profile.researchInterests?.map((topic) => (
+                                <Badge key={topic} variant="secondary" className="px-3 py-1">
+                                    {topic}
+                                    <button
+                                        onClick={() => removeResearchInterest(topic)}
+                                        className="ml-2 hover:text-red-500"
+                                    >
+                                        ×
+                                    </button>
+                                </Badge>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Publications */}
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle className="flex items-center gap-2">
+                                <BookOpen className="h-5 w-5 text-indigo-600" />
+                                Publications (Optional)
+                            </CardTitle>
+                            <CardDescription>Papers, preprints, or conference proceedings</CardDescription>
+                        </div>
+                        <Button onClick={addPublication} variant="outline" size="sm">
+                            <Plus className="h-4 w-4 mr-1" /> Add
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        {profile.publications?.map((pub) => (
+                            <div key={pub.id} className="border border-slate-200 rounded-lg p-4 space-y-3">
+                                <div className="flex justify-end">
+                                    <Button variant="ghost" size="sm" onClick={() => removePublication(pub.id)}>
+                                        <Trash2 className="h-4 w-4 text-red-500" />
+                                    </Button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <Input value={pub.title} onChange={(e) => updatePublication(pub.id, { title: e.target.value })} placeholder="Paper Title" className="col-span-2" />
+                                    <Input value={pub.venue} onChange={(e) => updatePublication(pub.id, { venue: e.target.value })} placeholder="Venue / Journal (e.g., NeurIPS, IEEE)" />
+                                    <Input value={pub.year} onChange={(e) => updatePublication(pub.id, { year: e.target.value })} placeholder="Year (e.g., 2025)" />
+                                    <Input value={pub.authors || ''} onChange={(e) => updatePublication(pub.id, { authors: e.target.value })} placeholder="Authors" />
+                                    <Input value={pub.url || ''} onChange={(e) => updatePublication(pub.id, { url: e.target.value })} placeholder="DOI / arXiv URL" />
+                                </div>
+                            </div>
+                        ))}
+                        {(profile.publications?.length || 0) === 0 && (
+                            <p className="text-sm text-slate-500 text-center py-2">No publications added yet.</p>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {/* Theses / Dissertations */}
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle>Theses / Dissertations (Optional)</CardTitle>
+                            <CardDescription>Bachelor&apos;s or Master&apos;s thesis work</CardDescription>
+                        </div>
+                        <Button onClick={addThesis} variant="outline" size="sm">
+                            <Plus className="h-4 w-4 mr-1" /> Add
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        {profile.theses?.map((thesis) => (
+                            <div key={thesis.id} className="border border-slate-200 rounded-lg p-4 space-y-3">
+                                <div className="flex justify-end">
+                                    <Button variant="ghost" size="sm" onClick={() => removeThesis(thesis.id)}>
+                                        <Trash2 className="h-4 w-4 text-red-500" />
+                                    </Button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <Input value={thesis.title} onChange={(e) => updateThesis(thesis.id, { title: e.target.value })} placeholder="Thesis Title" className="col-span-2" />
+                                    <Input value={thesis.degree} onChange={(e) => updateThesis(thesis.id, { degree: e.target.value })} placeholder="Degree (e.g., M.Sc. Computer Science)" />
+                                    <Input value={thesis.institution} onChange={(e) => updateThesis(thesis.id, { institution: e.target.value })} placeholder="University" />
+                                    <Input value={thesis.advisor || ''} onChange={(e) => updateThesis(thesis.id, { advisor: e.target.value })} placeholder="Advisor / Supervisor" />
+                                    <Input value={thesis.year} onChange={(e) => updateThesis(thesis.id, { year: e.target.value })} placeholder="Year" />
+                                    <textarea
+                                        value={thesis.summary || ''}
+                                        onChange={(e) => updateThesis(thesis.id, { summary: e.target.value })}
+                                        className="col-span-2 w-full h-20 px-3 py-2 border border-slate-200 rounded-md resize-none text-sm"
+                                        placeholder="Brief summary of methodology and findings..."
+                                    />
+                                </div>
+                            </div>
+                        ))}
+                        {(profile.theses?.length || 0) === 0 && (
+                            <p className="text-sm text-slate-500 text-center py-2">No theses added yet.</p>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {/* Academic References */}
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle className="flex items-center gap-2">
+                                <Users className="h-5 w-5 text-indigo-600" />
+                                Academic References (Optional)
+                            </CardTitle>
+                            <CardDescription>Professors, advisors, or research managers</CardDescription>
+                        </div>
+                        <Button onClick={addReference} variant="outline" size="sm">
+                            <Plus className="h-4 w-4 mr-1" /> Add
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        {profile.academicReferences?.map((ref) => (
+                            <div key={ref.id} className="border border-slate-200 rounded-lg p-4 space-y-3">
+                                <div className="flex justify-end">
+                                    <Button variant="ghost" size="sm" onClick={() => removeReference(ref.id)}>
+                                        <Trash2 className="h-4 w-4 text-red-500" />
+                                    </Button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <Input value={ref.name} onChange={(e) => updateReference(ref.id, { name: e.target.value })} placeholder="Full Name" />
+                                    <Input value={ref.title} onChange={(e) => updateReference(ref.id, { title: e.target.value })} placeholder="Title (e.g., Associate Professor)" />
+                                    <Input value={ref.institution} onChange={(e) => updateReference(ref.id, { institution: e.target.value })} placeholder="Institution" />
+                                    <Input value={ref.email || ''} onChange={(e) => updateReference(ref.id, { email: e.target.value })} placeholder="Email" />
+                                    <Input value={ref.relationship || ''} onChange={(e) => updateReference(ref.id, { relationship: e.target.value })} placeholder="Relationship (e.g., Thesis Advisor)" className="col-span-2" />
+                                </div>
+                            </div>
+                        ))}
+                        {(profile.academicReferences?.length || 0) === 0 && (
+                            <p className="text-sm text-slate-500 text-center py-2">No academic references added yet.</p>
+                        )}
                     </CardContent>
                 </Card>
             </div>

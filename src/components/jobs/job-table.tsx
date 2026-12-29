@@ -1,12 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { format } from 'date-fns';
 import {
     ExternalLink,
     FileText,
     Mail,
-    MoreHorizontal,
     Star,
     Eye,
     EyeOff,
@@ -46,6 +45,7 @@ interface JobDisplay {
     isScoring?: boolean;
     isGenerating?: boolean;
     description?: string;
+    visaSponsorship?: 'yes' | 'no' | 'unknown';
     job?: {
         id: string;
         title: string;
@@ -53,14 +53,17 @@ interface JobDisplay {
         location: { type?: string; city?: string; country?: string };
         source: string;
         sourceUrl?: string;
+        url?: string;
         postedAt: string | Date;
         description?: string;
+        visaSponsorship?: 'yes' | 'no' | 'unknown';
     };
 }
 
 interface JobTableProps {
     jobs: JobDisplay[];
     onStatusChange: (id: string, status: ApplicationStatus) => void;
+    onScoreJob?: (jobId: string) => void;
     onGenerateResume: (userJobId: string, jobId: string) => void;
     onGenerateCoverLetter: (userJobId: string, jobId: string) => void;
     onToggleFavorite: (id: string, favorite: boolean) => void;
@@ -101,6 +104,7 @@ const getLocationDisplay = (location: string | { type?: string; city?: string; c
 export function JobTable({
     jobs,
     onStatusChange,
+    onScoreJob,
     onGenerateResume,
     onGenerateCoverLetter,
     onToggleFavorite,
@@ -188,9 +192,8 @@ export function JobTable({
                         const jobDescription = item.description || item.job?.description || '';
 
                         return (
-                            <>
+                            <Fragment key={item.id}>
                                 <tr
-                                    key={item.id}
                                     className={cn(
                                         'hover:bg-slate-50 transition-colors',
                                         item.hidden && 'opacity-50'
@@ -222,6 +225,24 @@ export function JobTable({
                                                 <Badge variant="outline" className="mt-1 text-xs">
                                                     {job.source}
                                                 </Badge>
+                                                {(() => {
+                                                    const visa = item.visaSponsorship || (item.job as JobDisplay['job'])?.visaSponsorship;
+                                                    if (visa === 'yes') {
+                                                        return (
+                                                            <Badge variant="success" className="mt-1 ml-1 text-xs">
+                                                                🛂 Visa ✓
+                                                            </Badge>
+                                                        );
+                                                    }
+                                                    if (visa === 'no') {
+                                                        return (
+                                                            <Badge variant="destructive" className="mt-1 ml-1 text-xs">
+                                                                No Visa
+                                                            </Badge>
+                                                        );
+                                                    }
+                                                    return null;
+                                                })()}
                                                 <button
                                                     onClick={() => setExpandedDescription(isDescExpanded ? null : item.id)}
                                                     className="ml-2 text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
@@ -272,7 +293,7 @@ export function JobTable({
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                onClick={() => onGenerateResume(item.id, jobId)}
+                                                onClick={() => (onScoreJob ? onScoreJob(jobId) : onGenerateResume(item.id, jobId))}
                                             >
                                                 <Sparkles className="h-3 w-3 mr-1" />
                                                 Score
@@ -334,7 +355,10 @@ export function JobTable({
 
                                     {/* Posted Date */}
                                     <td className="py-4 px-4 text-sm text-slate-500">
-                                        {format(new Date(job.postedAt), 'MMM d, yyyy')}
+                                        {(() => {
+                                            const d = new Date(job.postedAt);
+                                            return isNaN(d.getTime()) ? '—' : format(d, 'MMM d, yyyy');
+                                        })()}
                                     </td>
 
                                     {/* More Actions */}
@@ -507,6 +531,7 @@ export function JobTable({
                                                             <button
                                                                 onClick={() => {
                                                                     setPasteMode(null);
+                                                                    setEditMode(null);
                                                                     setPastedDescription('');
                                                                 }}
                                                                 className="text-sm text-slate-500 hover:text-slate-700"
@@ -565,7 +590,7 @@ export function JobTable({
                                         </td>
                                     </tr>
                                 )}
-                            </>
+                            </Fragment>
                         );
                     })}
                 </tbody>

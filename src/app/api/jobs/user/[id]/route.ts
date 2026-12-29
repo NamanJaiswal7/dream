@@ -40,9 +40,9 @@ export async function PATCH(
 
         // If not found, the id might be a jobId - try to find or create a userJob
         if (!updatedUserJob) {
-            // Check if a userJob exists for this jobId
+            // Check if a userJob exists for this jobId (high limit to find older entries)
             const userId = 'default-user'; // TODO: Get from auth
-            const existingUserJobs = await storageService.getUserJobs(userId, {});
+            const existingUserJobs = await storageService.getUserJobs(userId, { limit: 2000 });
             const existingUserJob = existingUserJobs.data.find(uj => uj.jobId === id);
 
             if (existingUserJob) {
@@ -59,10 +59,10 @@ export async function PATCH(
                     gaps: [],
                     generatedResume: '',
                     generatedCoverLetter: '',
-                    applicationStatus: updates.applicationStatus as 'not_applied' | 'applied' | 'interviewing' | 'rejected' | 'offer' || 'not_applied',
-                    notes: '',
-                    favorite: updates.favorite as boolean || false,
-                    hidden: updates.hidden as boolean || false,
+                    applicationStatus: (updates.applicationStatus as 'not_applied' | 'applied' | 'interviewing' | 'rejected' | 'offer') || 'not_applied',
+                    notes: (updates.notes as string) || '',
+                    favorite: Boolean(updates.favorite),
+                    hidden: Boolean(updates.hidden),
                 });
             }
         }

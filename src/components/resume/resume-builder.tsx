@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Download, Save, Check, RefreshCw, FileCode, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { UserProfile, LatexResumeData, LatexResumePersonalInfo } from '@/types';
+import { UserProfile } from '@/types';
 import { LatexResumeEditor } from './latex-resume-editor';
 import jsPDF from 'jspdf';
 
@@ -53,9 +53,6 @@ export function ResumeBuilder({ isOpen, onClose, onSave, profile, job }: ResumeB
     const [isSaving, setIsSaving] = useState(false);
     const [isSaved, setIsSaved] = useState(false);
     const [mode, setMode] = useState<ResumeMode>('standard');
-    const [isGeneratingLatex, setIsGeneratingLatex] = useState(false);
-    const [latexContent, setLatexContent] = useState<string>('');
-    const [latexError, setLatexError] = useState<string>('');
 
     // Resume data
     const [data, setData] = useState({
@@ -70,7 +67,7 @@ export function ResumeBuilder({ isOpen, onClose, onSave, profile, job }: ResumeB
         education: profile?.education?.slice(0, 1) || [],
     });
 
-    const update = (field: string, value: any) => {
+    const update = (field: string, value: unknown) => {
         setData(prev => ({ ...prev, [field]: value }));
         setIsSaved(false);
     };
@@ -78,9 +75,7 @@ export function ResumeBuilder({ isOpen, onClose, onSave, profile, job }: ResumeB
     const handleSave = async () => {
         setIsSaving(true);
         try {
-            const saveData = mode === 'latex'
-                ? JSON.stringify({ mode: 'latex', latex: latexContent, data })
-                : JSON.stringify(data);
+            const saveData = JSON.stringify(data);
             await onSave(saveData);
             setIsSaved(true);
         } finally {
@@ -202,133 +197,7 @@ export function ResumeBuilder({ isOpen, onClose, onSave, profile, job }: ResumeB
         pdf.save(`Resume_${job.company.replace(/\s+/g, '_')}.pdf`);
     };
 
-    // Generate LaTeX resume
-    const generateLatexResume = async () => {
-        if (!profile) {
-            setLatexError('Profile is required to generate LaTeX resume');
-            return;
-        }
-
-        setIsGeneratingLatex(true);
-        setLatexError('');
-
-        try {
-            const response = await fetch('/api/resume/latex', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    profile,
-                    job: {
-                        id: job.id,
-                        title: job.title,
-                        company: job.company,
-                        description: job.description,
-                        location: { type: 'remote' },
-                        source: 'manual',
-                        sourceUrl: '',
-                        postedAt: new Date(),
-                        fetchedAt: new Date(),
-                        deduplicationHash: '',
-                        status: 'active',
-                        createdAt: new Date(),
-                        updatedAt: new Date(),
-                    },
-                }),
-            });
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(result.error || 'Failed to generate LaTeX resume');
-            }
-
-            setLatexContent(result.latex);
-        } catch (error) {
-            console.error('Error generating LaTeX:', error);
-            setLatexError(error instanceof Error ? error.message : 'Failed to generate LaTeX resume');
-        } finally {
-            setIsGeneratingLatex(false);
-        }
-    };
-
-    // Download compiled PDF from LaTeX
-    const [isCompilingPdf, setIsCompilingPdf] = useState(false);
-
-    const handleDownloadLatexPdf = async () => {
-        if (!profile || !latexContent) return;
-
-        setIsCompilingPdf(true);
-
-        try {
-            const response = await fetch('/api/resume/latex', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    profile,
-                    job: {
-                        id: job.id,
-                        title: job.title,
-                        company: job.company,
-                        description: job.description,
-                        location: { type: 'remote' },
-                        source: 'manual',
-                        sourceUrl: '',
-                        postedAt: new Date(),
-                        fetchedAt: new Date(),
-                        deduplicationHash: '',
-                        status: 'active',
-                        createdAt: new Date(),
-                        updatedAt: new Date(),
-                    },
-                    compile: true, // Request PDF compilation
-                }),
-            });
-
-            if (!response.ok) {
-                const result = await response.json();
-                throw new Error(result.error || 'Failed to compile PDF');
-            }
-
-            // Download the PDF blob
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `Resume_${job.company.replace(/\s+/g, '_')}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        } catch (error) {
-            console.error('Error compiling PDF:', error);
-            setLatexError(error instanceof Error ? error.message : 'Failed to compile PDF');
-        } finally {
-            setIsCompilingPdf(false);
-        }
-    };
-
-    // Download LaTeX source file
-    const handleDownloadLatexSource = () => {
-        if (!latexContent) return;
-
-        const blob = new Blob([latexContent], { type: 'application/x-latex' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Resume_${job.company.replace(/\s+/g, '_')}.tex`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    };
-
-    // Auto-generate LaTeX when switching to latex mode
-    useEffect(() => {
-        if (mode === 'latex' && !latexContent && !isGeneratingLatex) {
-            generateLatexResume();
-        }
-    }, [mode]);
-
+    // Resume content starts below
     if (!isOpen) return null;
 
     return (
@@ -559,52 +428,26 @@ export function ResumeBuilder({ isOpen, onClose, onSave, profile, job }: ResumeB
                 </div>
 
                 {/* Footer */}
-                <div className="flex justify-between items-center px-6 py-4 border-t bg-gray-50">
-                    <span className="text-sm text-gray-500">
-                        {mode === 'standard' ? 'Click any field to edit' : 'AI-generated LaTeX resume tailored for this job'}
-                    </span>
-                    <div className="flex items-center gap-3">
-                        {isSaved && (
-                            <span className="flex items-center text-sm text-green-600">
-                                <Check className="h-4 w-4 mr-1" /> Saved
-                            </span>
-                        )}
-                        <Button onClick={handleSave} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700">
-                            {isSaving ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                            Save
-                        </Button>
-                        {mode === 'standard' ? (
+                {mode === 'standard' && (
+                    <div className="flex justify-between items-center px-6 py-4 border-t bg-gray-50">
+                        <span className="text-sm text-gray-500">Click any field to edit</span>
+                        <div className="flex items-center gap-3">
+                            {isSaved && (
+                                <span className="flex items-center text-sm text-green-600">
+                                    <Check className="h-4 w-4 mr-1" /> Saved
+                                </span>
+                            )}
+                            <Button onClick={handleSave} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700">
+                                {isSaving ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+                                Save
+                            </Button>
                             <Button onClick={handleDownloadPDF} className="bg-green-600 hover:bg-green-700">
                                 <Download className="h-4 w-4 mr-2" />
                                 Download PDF
                             </Button>
-                        ) : (
-                            <div className="flex gap-2">
-                                <Button
-                                    onClick={handleDownloadLatexPdf}
-                                    disabled={!latexContent || isCompilingPdf}
-                                    className="bg-green-600 hover:bg-green-700"
-                                >
-                                    {isCompilingPdf ? (
-                                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                                    ) : (
-                                        <Download className="h-4 w-4 mr-2" />
-                                    )}
-                                    {isCompilingPdf ? 'Compiling...' : 'Download PDF'}
-                                </Button>
-                                <Button
-                                    onClick={handleDownloadLatexSource}
-                                    disabled={!latexContent}
-                                    variant="outline"
-                                    className="border-green-600 text-green-600 hover:bg-green-50"
-                                >
-                                    <Download className="h-4 w-4 mr-2" />
-                                    .tex
-                                </Button>
-                            </div>
-                        )}
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         </div>
     );

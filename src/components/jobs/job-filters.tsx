@@ -37,6 +37,7 @@ export function JobFiltersComponent({ filters, onFiltersChange, sources }: JobFi
         filters.source,
         filters.minScore,
         filters.status && filters.status !== 'all',
+        filters.visaSponsorship === 'yes',
     ].filter(Boolean).length;
 
     return (
@@ -107,6 +108,13 @@ export function JobFiltersComponent({ filters, onFiltersChange, sources }: JobFi
                     >
                         Applied
                     </Button>
+                    <Button
+                        variant={filters.visaSponsorship === 'yes' ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => updateFilter('visaSponsorship', filters.visaSponsorship === 'yes' ? undefined : 'yes')}
+                    >
+                        🛂 Visa Sponsorship
+                    </Button>
                 </div>
             </div>
 
@@ -120,7 +128,7 @@ export function JobFiltersComponent({ filters, onFiltersChange, sources }: JobFi
                         </label>
                         <Input
                             type="text"
-                            placeholder="e.g., Lithuania, Remote"
+                            placeholder="e.g., Germany, USA, Remote"
                             value={filters.location || ''}
                             onChange={(e) => updateFilter('location', e.target.value || undefined)}
                         />

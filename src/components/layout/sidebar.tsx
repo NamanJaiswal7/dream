@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
     Briefcase,
+    GraduationCap,
     User,
     Settings,
     RefreshCw,
@@ -15,6 +16,7 @@ import {
 const navigation = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
     { name: 'Jobs', href: '/jobs', icon: Briefcase },
+    { name: 'PhD Tracker', href: '/phd', icon: GraduationCap },
     { name: 'Profile', href: '/profile', icon: User },
     { name: 'Settings', href: '/settings', icon: Settings },
 ];

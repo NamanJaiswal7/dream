@@ -13,13 +13,18 @@ export abstract class BaseJobAdapter {
     protected readonly rateLimitRequests: number = 5;
     protected readonly rateLimitPerSeconds: number = 1;
 
-    protected rateLimiter: RateLimiter;
+    private _rateLimiter?: RateLimiter;
 
-    constructor() {
-        this.rateLimiter = new RateLimiter(
-            this.rateLimitRequests,
-            this.rateLimitPerSeconds * 1000
-        );
+    // Lazily initialize so subclass field overrides (rateLimitRequests / rateLimitPerSeconds)
+    // are already applied instead of using base class defaults during super().
+    protected get rateLimiter(): RateLimiter {
+        if (!this._rateLimiter) {
+            this._rateLimiter = new RateLimiter(
+                this.rateLimitRequests,
+                this.rateLimitPerSeconds * 1000
+            );
+        }
+        return this._rateLimiter;
     }
 
     /**
@@ -33,14 +38,16 @@ export abstract class BaseJobAdapter {
     abstract isAvailable(): Promise<boolean>;
 
     /**
-     * Make a rate-limited HTTP request
+     * Make a rate-limited HTTP request with timeout and bounded 429 retry
      */
     protected async rateLimitedFetch(
         url: string,
-        options?: RequestInit
+        options?: RequestInit,
+        retriesLeft: number = 2
     ): Promise<Response> {
-        return this.rateLimiter.withLimit(async () => {
-            const response = await fetch(url, {
+        const response = await this.rateLimiter.withLimit(async () => {
+            return fetch(url, {
+                signal: AbortSignal.timeout(30000),
                 ...options,
                 headers: {
                     'User-Agent':
@@ -49,18 +56,19 @@ export abstract class BaseJobAdapter {
                     ...options?.headers,
                 },
             });
-
-            // Handle rate limiting
-            if (response.status === 429) {
-                const retryAfter = response.headers.get('Retry-After');
-                const waitTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : 60000;
-                console.warn(`Rate limited on ${this.name}, waiting ${waitTime}ms`);
-                await delay(waitTime);
-                return this.rateLimitedFetch(url, options);
-            }
-
-            return response;
         });
+
+        // Handle rate limiting outside withLimit() so the rate-limiter slot is released first
+        if (response.status === 429 && retriesLeft > 0) {
+            const retryAfter = response.headers.get('Retry-After');
+            const parsedRetry = retryAfter ? parseInt(retryAfter, 10) : NaN;
+            const waitTime = Number.isFinite(parsedRetry) ? Math.min(parsedRetry * 1000, 60000) : 15000;
+            console.warn(`Rate limited on ${this.name}, waiting ${waitTime}ms (${retriesLeft} retries left)`);
+            await delay(waitTime);
+            return this.rateLimitedFetch(url, options, retriesLeft - 1);
+        }
+
+        return response;
     }
 
     /**
@@ -92,16 +100,18 @@ export abstract class BaseJobAdapter {
      * Clean and normalize job description text
      */
     protected cleanDescription(html: string): string {
+        if (!html) return '';
         // Remove HTML tags
         let text = html.replace(/<[^>]*>/g, ' ');
-        // Normalize whitespace
-        text = text.replace(/\s+/g, ' ').trim();
-        // Remove special characters
+        // Decode common HTML entities (&amp; last to avoid double-decoding)
         text = text.replace(/&nbsp;/g, ' ');
-        text = text.replace(/&amp;/g, '&');
         text = text.replace(/&lt;/g, '<');
         text = text.replace(/&gt;/g, '>');
-        return text;
+        text = text.replace(/&quot;/g, '"');
+        text = text.replace(/&#39;/g, "'");
+        text = text.replace(/&amp;/g, '&');
+        // Normalize whitespace
+        return text.replace(/\s+/g, ' ').trim();
     }
 }
 

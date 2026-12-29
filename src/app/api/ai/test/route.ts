@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { UserProfile, Job } from '@/types';
 
 /**
  * POST /api/ai/test
@@ -40,33 +41,51 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Create proper profile/job objects
-        const profileObj = {
+        // Create proper typed profile/job objects
+        const now = new Date();
+        const profileObj: UserProfile = {
+            id: profile.id || 'test-profile',
             userId: profile.userId || 'test-user',
-            name: profile.name || 'Test User',
-            headline: profile.headline || '',
+            personalDetails: profile.personalDetails || {
+                fullName: profile.name || 'Test User',
+                email: profile.email || 'test@example.com',
+                location: profile.location || '',
+            },
             summary: profile.summary || '',
             skills: profile.skills || [],
             experience: profile.experience || [],
             education: profile.education || [],
-            preferences: profile.preferences || {},
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            projects: profile.projects || [],
+            certifications: profile.certifications || [],
+            preferences: {
+                roles: profile.preferences?.roles || (profile.headline ? [profile.headline] : []),
+                locations: profile.preferences?.locations || [],
+                remoteOnly: Boolean(profile.preferences?.remoteOnly),
+            },
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
         };
 
-        const jobObj = {
+        const jobObj: Job = {
             id: job.id || 'test-job',
+            externalId: job.externalId || job.id || 'test',
             title: job.title || '',
             company: job.company || '',
             description: job.description || '',
-            location: job.location || '',
-            url: job.url || '',
-            salary: job.salary,
-            postedAt: job.postedAt ? new Date(job.postedAt) : new Date(),
+            location: typeof job.location === 'string'
+                ? { type: job.location.toLowerCase().includes('remote') ? 'remote' : 'onsite', city: job.location }
+                : (job.location || { type: 'onsite' }),
             source: job.source || 'test',
-            externalId: job.externalId || job.id || 'test',
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            sourceUrl: job.sourceUrl || job.url || '',
+            postedAt: job.postedAt ? new Date(job.postedAt) : now,
+            fetchedAt: now,
+            salary: job.salary,
+            deduplicationHash: job.deduplicationHash || 'test-hash',
+            status: 'active',
+            visaSponsorship: job.visaSponsorship || 'unknown',
+            createdAt: now,
+            updatedAt: now,
         };
 
         console.log('[AI Test] Scoring job:', jobObj.title, 'at', jobObj.company);

@@ -181,9 +181,15 @@ export default function DashboardPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
+              <Link href="/phd">
+                <Button variant="outline" className="w-full justify-between">
+                  Open PhD Tracker (Industrial &amp; University)
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
               <Link href="/profile">
                 <Button variant="outline" className="w-full justify-between">
-                  Update Profile
+                  Upload CV / Update Profile
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
@@ -216,23 +222,23 @@ export default function DashboardPage() {
               <ol className="space-y-3 text-sm text-slate-600">
                 <li className="flex items-start gap-3">
                   <Badge variant="outline" className="mt-0.5">1</Badge>
-                  <span>Create your profile with skills, experience, and preferences</span>
+                  <span>Upload your CV (PDF/TXT/MD) or fill in your profile &amp; research interests</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Badge variant="outline" className="mt-0.5">2</Badge>
-                  <span>Click &quot;Fetch Jobs&quot; to discover opportunities</span>
+                  <span>Fetch matching Jobs or Industrial &amp; University PhDs tailored to your profile</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Badge variant="outline" className="mt-0.5">3</Badge>
-                  <span>AI will score each job based on your profile</span>
+                  <span>AI scores each opportunity against your skills, experience, and publications</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Badge variant="outline" className="mt-0.5">4</Badge>
-                  <span>Generate tailored resumes & cover letters</span>
+                  <span>Generate resumes, cover letters, SOPs, research proposals &amp; PI cold emails</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Badge variant="outline" className="mt-0.5">5</Badge>
-                  <span>Track your applications in one place</span>
+                  <span>Track job and PhD application pipelines in one place</span>
                 </li>
               </ol>
             </CardContent>

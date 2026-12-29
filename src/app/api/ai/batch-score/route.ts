@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
         if (scoreAll) {
             // Score all unscored jobs
             const allJobs = await storageService.getJobs({ limit: 100 });
-            const userJobs = await storageService.getUserJobs(profile.userId, {});
+            const userJobs = await storageService.getUserJobs(profile.userId, { limit: 2000 });
             const scoredJobIds = new Set(userJobs.data.map(uj => uj.jobId));
 
             jobsToScore = allJobs.data

@@ -9,6 +9,7 @@ import { UserProfile, Job } from '@/types';
 async function compileLatexToPdf(latex: string): Promise<ArrayBuffer> {
     const response = await fetch('https://latex.ytotech.com/builds/sync', {
         method: 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: {
             'Content-Type': 'application/json',
         },

@@ -23,6 +23,39 @@ export interface PersonalDetails {
   linkedIn?: string;
   github?: string;
   portfolio?: string;
+  googleScholar?: string;
+  orcid?: string;
+  workAuthorization?: string;
+}
+
+export interface Publication {
+  id: string;
+  title: string;
+  venue: string;
+  year: string;
+  authors?: string;
+  url?: string;
+  summary?: string;
+}
+
+export interface Thesis {
+  id: string;
+  title: string;
+  degree: string;
+  institution: string;
+  year: string;
+  advisor?: string;
+  summary?: string;
+  url?: string;
+}
+
+export interface AcademicReference {
+  id: string;
+  name: string;
+  title: string;
+  institution: string;
+  email?: string;
+  relationship?: string;
 }
 
 export interface Experience {
@@ -85,6 +118,10 @@ export interface UserProfile {
   education: Education[];
   projects: Project[];
   certifications: Certification[];
+  researchInterests?: string[];
+  publications?: Publication[];
+  theses?: Thesis[];
+  academicReferences?: AcademicReference[];
   preferences: UserPreferences;
   version: number;
   createdAt: Date;
@@ -123,6 +160,8 @@ export interface CompanyInfo {
 
 export type JobStatus = 'active' | 'expired' | 'filled';
 
+export type VisaSponsorshipStatus = 'yes' | 'no' | 'unknown';
+
 export interface Job {
   id: string;
   externalId: string;
@@ -140,6 +179,7 @@ export interface Job {
   companyInfo?: CompanyInfo;
   deduplicationHash: string;
   status: JobStatus;
+  visaSponsorship: VisaSponsorshipStatus;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -197,6 +237,7 @@ export interface RawJobListing {
   postedAt?: Date;
   salary?: string;
   source: string;
+  visaSponsorship?: VisaSponsorshipStatus;
 }
 
 // ============================================
@@ -255,6 +296,7 @@ export interface JobFilters {
   minScore?: number;
   maxScore?: number;
   status?: ApplicationStatus | 'all';
+  visaSponsorship?: VisaSponsorshipStatus;
   sortBy?: 'score' | 'date' | 'company' | 'title';
   sortOrder?: 'asc' | 'desc';
   page?: number;
@@ -347,4 +389,134 @@ export interface LatexResume {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// ============================================
+// App Settings Types
+// ============================================
+
+export interface AppSettings {
+  userId: string;
+  defaultTitles: string[];
+  defaultLocations: string[];
+  defaultPhdTopics: string[];
+  cronSchedule: string;
+  updatedAt: Date;
+}
+
+// ============================================
+// PhD Discovery & Tracking Types
+// ============================================
+
+export type PhdType = 'industrial_phd' | 'academic_phd';
+
+export type PhdApplicationStatus =
+  | 'not_applied'
+  | 'shortlisted'
+  | 'contacted_pi'
+  | 'proposal_drafted'
+  | 'applied'
+  | 'interviewing'
+  | 'offer'
+  | 'rejected';
+
+export type PhdDocumentType =
+  | 'sop'
+  | 'proposal'
+  | 'pi_email'
+  | 'resume'
+  | 'cover_letter';
+
+export interface PhdPosition {
+  id: string;
+  externalId: string;
+  title: string;
+  institution: string; // University, lab, or company (for industrial PhD)
+  partnerCompany?: string; // Industry partner if joint/industrial PhD
+  phdType: PhdType;
+  description: string;
+  location: JobLocation;
+  source: string;
+  sourceUrl: string;
+  supervisor?: string; // PI / Advisor name
+  supervisorEmail?: string;
+  researchArea?: string;
+  funding?: string; // Salary / stipend / scholarship details
+  duration?: string; // e.g., "3 years", "4 years"
+  deadline?: string; // ISO date string or human-readable deadline
+  postedAt: Date;
+  fetchedAt: Date;
+  deduplicationHash: string;
+  status: JobStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UserPhd {
+  id: string;
+  userId: string;
+  phdId: string;
+  phd?: PhdPosition;
+  matchScore: number;
+  matchReasoning: string;
+  strengths: string[];
+  gaps: string[];
+  applicationStatus: PhdApplicationStatus;
+  appliedAt?: Date;
+  contactedPiAt?: Date;
+  notes?: string;
+  favorite: boolean;
+  hidden: boolean;
+  documents?: Partial<Record<PhdDocumentType, string>>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PhdFilters {
+  search?: string;
+  phdType?: PhdType | 'all';
+  location?: string;
+  researchArea?: string;
+  source?: string;
+  status?: PhdApplicationStatus | 'all';
+  sortBy?: 'date' | 'deadline' | 'institution' | 'title' | 'score';
+  sortOrder?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
+}
+
+export interface PhdSearchParams {
+  topics: string[];
+  locations: string[];
+  phdTypes?: PhdType[];
+  maxResults?: number;
+}
+
+export interface RawPhdListing {
+  externalId: string;
+  title: string;
+  institution: string;
+  partnerCompany?: string;
+  phdType?: PhdType;
+  description: string;
+  location: string;
+  url: string;
+  supervisor?: string;
+  supervisorEmail?: string;
+  researchArea?: string;
+  funding?: string;
+  duration?: string;
+  deadline?: string;
+  postedAt?: Date;
+  source: string;
+}
+
+export interface SavedDocumentRecord {
+  id: string;
+  jobId: string;
+  type: 'resume' | 'cover-letter';
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 

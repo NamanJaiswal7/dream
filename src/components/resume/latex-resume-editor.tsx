@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Trash2, Save, RefreshCw, Download, Sparkles, Eye, Edit3 } from 'lucide-react';
+import { Trash2, Save, RefreshCw, Download, Sparkles, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UserProfile } from '@/types';
 
@@ -70,7 +70,6 @@ export function LatexResumeEditor({
     jobTitle,
     jobCompany,
     jobDescription,
-    onClose,
     onSave,
 }: LatexResumeEditorProps) {
     const [isLoading, setIsLoading] = useState(true);
@@ -79,8 +78,8 @@ export function LatexResumeEditor({
     const [isCompiling, setIsCompiling] = useState(false);
     const [error, setError] = useState('');
     const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-    const [activeSection, setActiveSection] = useState<string>('summary');
     const compileTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const hasAutoCompiledRef = useRef(false);
 
     // Personal info (from profile, read-only display)
     const [personalInfo, setPersonalInfo] = useState({
@@ -88,10 +87,10 @@ export function LatexResumeEditor({
         email: profile?.personalDetails?.email || 'email@example.com',
         phone: profile?.personalDetails?.phone || '+1-234-567-8900',
         linkedin: profile?.personalDetails?.linkedIn?.replace(/^https?:\/\//, '') || 'linkedin.com/in/yourprofile',
-        github: profile?.personalDetails?.github?.replace(/^https?:\/\//, '') || 'github.com/namanjaiswal7',
+        github: profile?.personalDetails?.github?.replace(/^https?:\/\//, '') || '',
         location: profile?.personalDetails?.location || 'City, Country',
         portfolio: profile?.personalDetails?.portfolio?.replace(/^https?:\/\//, '') || '',
-        trpStatus: 'Work Authorization: EU Resident(TRP - December 2027)',
+        workAuthorization: profile?.personalDetails?.workAuthorization || '',
     });
 
     // Resume data state
@@ -122,28 +121,16 @@ export function LatexResumeEditor({
 
         setData({
             summary: profile.summary || '',
-            experiences: (profile.experience || []).slice(0, 3).map((exp) => {
-                // Prefill company URLs for known companies
-                let companyUrl = '';
-                const companyLower = (exp.company || '').toLowerCase();
-                if (companyLower.includes('helpshift')) {
-                    companyUrl = 'www.helpshift.com';
-                } else if (companyLower.includes('source.one') || companyLower.includes('source one') || companyLower.includes('sourceone')) {
-                    companyUrl = 'www.source.one';
-                } else if (companyLower.includes('infosys') || companyLower.includes('insofys')) {
-                    companyUrl = 'www.infosys.com';
-                }
-                return {
-                    id: generateId(),
-                    title: exp.title || '',
-                    company: exp.company || '',
-                    location: exp.location || '',
-                    dates: `${exp.startDate || ''} - ${exp.current ? 'Present' : exp.endDate || ''}`,
-                    techStack: '',
-                    companyUrl,
-                    bullets: exp.achievements || [''],
-                };
-            }),
+            experiences: (profile.experience || []).slice(0, 3).map((exp) => ({
+                id: generateId(),
+                title: exp.title || '',
+                company: exp.company || '',
+                location: exp.location || '',
+                dates: `${exp.startDate || ''} - ${exp.current ? 'Present' : exp.endDate || ''}`,
+                techStack: '',
+                companyUrl: '',
+                bullets: exp.achievements || [''],
+            })),
             projects: (profile.projects || []).slice(0, 3).map((proj) => ({
                 id: generateId(),
                 name: proj.name || '',
@@ -319,9 +306,8 @@ export function LatexResumeEditor({
     \\small 
     ${escapeLatex(personalInfo.phone)} $|$ 
     \\href{mailto:${personalInfo.email}}{${escapeLatex(personalInfo.email)}} $|$ 
-    \\href{https://${personalInfo.linkedin}}{LinkedIn} $|$ 
-    \\href{https://${personalInfo.github}}{GitHub}${personalInfo.portfolio ? ` $|$ \\href{https://${personalInfo.portfolio}}{Portfolio}` : ''}
-    ${personalInfo.trpStatus ? `\\\\ \\vspace{1pt} \\small{${escapeLatex(personalInfo.trpStatus)}}` : ''}
+    \\href{https://${personalInfo.linkedin}}{LinkedIn}${personalInfo.github ? ` $|$ \\href{https://${personalInfo.github}}{GitHub}` : ''}${personalInfo.portfolio ? ` $|$ \\href{https://${personalInfo.portfolio}}{Portfolio}` : ''}
+    ${personalInfo.workAuthorization ? `\\\\ \\vspace{1pt} \\small{${escapeLatex(personalInfo.workAuthorization)}}` : ''}
     \\vspace{-8pt}
 \\end{center}
 
@@ -440,12 +426,13 @@ ${data.certifications.filter(c => c.name.trim()).map(cert =>
         }, 2000);
     }, [compilePreview]);
 
-    // Initial compile on load
+    // Initial compile on load (once)
     useEffect(() => {
-        if (!isLoading && data.summary) {
+        if (!isLoading && data.summary && !hasAutoCompiledRef.current) {
+            hasAutoCompiledRef.current = true;
             compilePreview();
         }
-    }, [isLoading]);
+    }, [isLoading, data.summary, compilePreview]);
 
     // Generate AI content
     const generateAIContent = async () => {
@@ -673,7 +660,7 @@ ${data.certifications.filter(c => c.name.trim()).map(cert =>
                                     const latex = generateLatex();
                                     await onSave(JSON.stringify({ mode: 'latex', latex, data, personalInfo }));
                                     setError('');
-                                } catch (err) {
+                                } catch {
                                     setError('Failed to save resume');
                                 } finally {
                                     setIsSaving(false);
@@ -771,17 +758,17 @@ ${data.certifications.filter(c => c.name.trim()).map(cert =>
                                 />
                             </div>
                             <div>
-                                <label className="text-sm font-medium text-gray-700">TRP / Work Authorization Status</label>
+                                <label className="text-sm font-medium text-gray-700">Work Authorization / Visa Status (Optional)</label>
                                 <input
                                     type="text"
-                                    value={personalInfo.trpStatus}
-                                    onChange={(e) => setPersonalInfo(prev => ({ ...prev, trpStatus: e.target.value }))}
-                                    placeholder="TRP Valid Till: December 2027"
+                                    value={personalInfo.workAuthorization}
+                                    onChange={(e) => setPersonalInfo(prev => ({ ...prev, workAuthorization: e.target.value }))}
+                                    placeholder="e.g., EU Work Permit, US Citizen, Open to Relocation"
                                     className="w-full mt-1 px-2 py-1.5 text-sm border border-gray-200 rounded focus:border-blue-500 outline-none"
                                 />
                             </div>
                         </div>
-                        <p className="text-xs text-gray-400 mt-2">Basic info from profile • GitHub/Portfolio/TRP editable here</p>
+                        <p className="text-xs text-gray-400 mt-2">Basic info from profile • GitHub, Portfolio &amp; Work Authorization editable here</p>
                     </div>
 
                     {/* Summary */}
@@ -1168,7 +1155,7 @@ ${data.certifications.filter(c => c.name.trim()).map(cert =>
                             </button>
                         </h3>
                         {data.certifications.length === 0 ? (
-                            <p className="text-sm text-gray-400 italic">No certifications added. Click "+ Add Certification" to add one.</p>
+                            <p className="text-sm text-gray-400 italic">No certifications added. Click &quot;+ Add Certification&quot; to add one.</p>
                         ) : (
                             <div className="space-y-3">
                                 {data.certifications.map((cert) => (
@@ -1257,8 +1244,8 @@ ${data.certifications.filter(c => c.name.trim()).map(cert =>
                     ) : (
                         <div className="flex flex-col items-center justify-center h-full text-gray-500">
                             <Eye className="h-12 w-12 mb-2 text-gray-400" />
-                            <p>Click "Preview" to see your resume</p>
-                            <p className="text-sm mt-1">or "Generate with AI" to auto-fill content</p>
+                            <p>Click &quot;Preview&quot; to see your resume</p>
+                            <p className="text-sm mt-1">or &quot;Generate with AI&quot; to auto-fill content</p>
                         </div>
                     )}
                 </div>

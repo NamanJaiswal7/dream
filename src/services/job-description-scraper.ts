@@ -216,9 +216,20 @@ export async function fetchJobDescription(url: string): Promise<ScrapedDescripti
         throw new Error('Invalid job URL');
     }
 
+    let parsedUrl: URL;
+    try {
+        parsedUrl = new URL(url);
+    } catch {
+        throw new Error('Invalid job URL');
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+        throw new Error('Only HTTP and HTTPS job URLs are supported');
+    }
+
     console.log(`[JobScraper] Fetching description from: ${url}`);
 
     const response = await fetch(url, {
+        signal: AbortSignal.timeout(20000),
         headers: {
             'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',

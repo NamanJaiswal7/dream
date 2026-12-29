@@ -5,17 +5,36 @@ import { UserProfile, Job } from '@/types';
  * Updated for compatibility with both full and simplified profile structures
  */
 
-// Helper to safely access nested properties
+// Helper to safely access nested properties (also tolerates legacy flat profile objects)
+type ProfileLike = UserProfile & {
+  name?: string;
+  location?: string;
+  email?: string;
+  headline?: string;
+};
+
 const getProfileName = (profile: UserProfile): string => {
-  if (profile.personalDetails?.fullName) return profile.personalDetails.fullName;
-  if (profile.name) return profile.name;
+  const p = profile as ProfileLike;
+  if (p.personalDetails?.fullName) return p.personalDetails.fullName;
+  if (p.name) return p.name;
   return 'Candidate';
 };
 
 const getProfileLocation = (profile: UserProfile): string => {
-  if (profile.personalDetails?.location) return profile.personalDetails.location;
-  if (profile.location) return profile.location;
+  const p = profile as ProfileLike;
+  if (p.personalDetails?.location) return p.personalDetails.location;
+  if (p.location) return p.location;
   return 'Not specified';
+};
+
+const getProfileEmail = (profile: UserProfile): string => {
+  const p = profile as ProfileLike;
+  return p.personalDetails?.email || p.email || 'email@example.com';
+};
+
+const getProfileHeadline = (profile: UserProfile, fallback: string): string => {
+  const p = profile as ProfileLike;
+  return p.headline || p.preferences?.roles?.[0] || fallback;
 };
 
 const getJobLocation = (job: Job): string => {
@@ -39,7 +58,7 @@ You are an expert career advisor analyzing job fit for a candidate.
 
 - Name: ${getProfileName(profile)}
 - Location: ${getProfileLocation(profile)}
-- Headline: ${profile.headline || 'Not specified'}
+- Headline: ${getProfileHeadline(profile, 'Not specified')}
 
 ### Professional Summary
 ${profile.summary || 'Not provided'}
@@ -107,8 +126,8 @@ You are an expert resume writer creating an ATS-optimized resume tailored for a 
 
 - Name: ${getProfileName(profile)}
 - Location: ${getProfileLocation(profile)}
-- Email: ${profile.personalDetails?.email || profile.email || 'email@example.com'}
-- Headline: ${profile.headline || ''}
+- Email: ${getProfileEmail(profile)}
+- Headline: ${getProfileHeadline(profile, '')}
 
 ### Professional Summary
 ${profile.summary || 'Create an appropriate summary based on experience'}
@@ -171,7 +190,7 @@ You are ${getProfileName(profile)}, a senior software professional writing your 
 
 Name: ${getProfileName(profile)}
 Location: ${getProfileLocation(profile)}
-Your Professional Focus: ${profile.headline || 'Senior Software Engineer'}
+Your Professional Focus: ${getProfileHeadline(profile, 'Senior Software Engineer')}
 
 ### Your Background Summary
 ${profile.summary || 'Experienced software professional with strong technical skills'}

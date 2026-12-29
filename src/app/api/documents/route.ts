@@ -1,16 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storageService } from '@/services/storage';
-import { generateId } from '@/lib/utils';
-
-// Simple in-memory storage for documents (as a quick solution)
-// In production, this would use Firebase or another persistent storage
-const documentStorage: Map<string, {
-    jobId: string;
-    type: 'resume' | 'cover-letter';
-    content: string;
-    createdAt: Date;
-    updatedAt: Date;
-}> = new Map();
 
 /**
  * GET /api/documents?jobId=xxx&type=resume|cover-letter
@@ -20,23 +9,22 @@ export async function GET(request: NextRequest) {
     try {
         const { searchParams } = new URL(request.url);
         const jobId = searchParams.get('jobId');
-        const type = searchParams.get('type') as 'resume' | 'cover-letter';
+        const type = searchParams.get('type') as 'resume' | 'cover-letter' | null;
 
-        if (!jobId || !type) {
+        if (!jobId || !type || (type !== 'resume' && type !== 'cover-letter')) {
             return NextResponse.json(
-                { success: false, error: 'jobId and type are required' },
+                { success: false, error: 'jobId and valid type ("resume" or "cover-letter") are required' },
                 { status: 400 }
             );
         }
 
-        const key = `${jobId}-${type}`;
-        const document = documentStorage.get(key);
+        const document = await storageService.getDocument(jobId, type);
 
         if (!document) {
             return NextResponse.json({
                 success: true,
                 data: null,
-                message: 'No saved document found'
+                message: 'No saved document found',
             });
         }
 
@@ -48,7 +36,7 @@ export async function GET(request: NextRequest) {
                 content: document.content,
                 createdAt: document.createdAt.toISOString(),
                 updatedAt: document.updatedAt.toISOString(),
-            }
+            },
         });
     } catch (error) {
         console.error('Error fetching document:', error);
@@ -82,19 +70,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const key = `${jobId}-${type}`;
-        const now = new Date();
-        const existing = documentStorage.get(key);
-
-        const document = {
-            jobId,
-            type,
-            content,
-            createdAt: existing?.createdAt || now,
-            updatedAt: now,
-        };
-
-        documentStorage.set(key, document);
+        const document = await storageService.saveDocument(jobId, type, content);
 
         return NextResponse.json({
             success: true,
@@ -105,7 +81,7 @@ export async function POST(request: NextRequest) {
                 createdAt: document.createdAt.toISOString(),
                 updatedAt: document.updatedAt.toISOString(),
             },
-            message: 'Document saved successfully'
+            message: 'Document saved successfully',
         });
     } catch (error) {
         console.error('Error saving document:', error);
@@ -133,12 +109,11 @@ export async function DELETE(request: NextRequest) {
             );
         }
 
-        const key = `${jobId}-${type}`;
-        documentStorage.delete(key);
+        await storageService.deleteDocument(jobId, type);
 
         return NextResponse.json({
             success: true,
-            message: 'Document deleted successfully'
+            message: 'Document deleted successfully',
         });
     } catch (error) {
         console.error('Error deleting document:', error);

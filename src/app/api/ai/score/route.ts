@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storageService } from '@/services/storage';
-import { scoreJobMatch, batchScoreJobs } from '@/services/ai';
+import { scoreJobMatch } from '@/services/ai';
 
 /**
  * POST /api/ai/score
@@ -39,8 +39,8 @@ export async function POST(request: NextRequest) {
         // Score the job
         const scoreResult = await scoreJobMatch(profile, job);
 
-        // Create or update user job record
-        const existingUserJobs = await storageService.getUserJobs(profile.userId, {});
+        // Create or update user job record (use high limit so older scored jobs are found)
+        const existingUserJobs = await storageService.getUserJobs(profile.userId, { limit: 2000 });
         const existingUserJob = existingUserJobs.data.find(uj => uj.jobId === jobId);
 
         if (existingUserJob) {

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { LinkedInAdapter } from '@/adapters/linkedin-glassdoor';
 import { storageService } from '@/services/storage';
 import { Job, RawJobListing } from '@/types';
-import { createHash } from 'crypto';
+import { generateJobHash } from '@/lib/server-utils';
+import { detectVisaSponsorship } from '@/lib/visa-detector';
 
 /**
  * Bulk LinkedIn Job Fetcher API
@@ -46,17 +47,20 @@ interface BulkFetchResult {
 }
 
 /**
- * Generate a deduplication hash for a job
+ * Generate a deduplication hash for a job (matches standard scraper service)
  */
 function generateDeduplicationHash(job: RawJobListing): string {
-    const content = `${job.title.toLowerCase()}-${job.company.toLowerCase()}-${job.externalId}`;
-    return createHash('sha256').update(content).digest('hex').substring(0, 16);
+    return generateJobHash(job.title, job.company, job.description || '');
 }
 
 /**
  * Convert RawJobListing to Job format
  */
 function rawToJob(raw: RawJobListing, hash: string): Omit<Job, 'id' | 'createdAt' | 'updatedAt'> {
+    const visaSponsorship = raw.visaSponsorship && raw.visaSponsorship !== 'unknown'
+        ? raw.visaSponsorship
+        : detectVisaSponsorship(raw.description || '');
+
     return {
         externalId: raw.externalId,
         title: raw.title,
@@ -72,6 +76,7 @@ function rawToJob(raw: RawJobListing, hash: string): Omit<Job, 'id' | 'createdAt
         fetchedAt: new Date(),
         deduplicationHash: hash,
         status: 'active',
+        visaSponsorship,
     };
 }
 

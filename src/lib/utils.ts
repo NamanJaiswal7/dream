@@ -1,7 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { v4 as uuidv4 } from 'uuid';
-import crypto from 'crypto';
 
 /**
  * Merge Tailwind CSS classes with clsx
@@ -15,19 +14,6 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function generateId(): string {
     return uuidv4();
-}
-
-/**
- * Generate a deduplication hash for a job
- */
-export function generateJobHash(title: string, company: string, description: string): string {
-    const normalizedTitle = title.toLowerCase().trim();
-    const normalizedCompany = company.toLowerCase().trim();
-    // Use first 500 chars of description to avoid minor changes causing different hashes
-    const normalizedDescription = description.toLowerCase().trim().slice(0, 500);
-
-    const content = `${normalizedTitle}|${normalizedCompany}|${normalizedDescription}`;
-    return crypto.createHash('sha256').update(content).digest('hex').slice(0, 16);
 }
 
 /**
@@ -294,5 +280,5 @@ export function calculateTextSimilarity(text1: string, text2: string): number {
     const intersection = new Set([...words1].filter(w => words2.has(w)));
     const union = new Set([...words1, ...words2]);
 
-    return intersection.size / union.size;
+    return union.size === 0 ? 0 : intersection.size / union.size;
 }

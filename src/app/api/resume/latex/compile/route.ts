@@ -394,7 +394,7 @@ ${fontPackage}
 ${iconPkg}
 
 \\definecolor{primary}{RGB}{${color}}
-\\titleformat{\\section}{\\vspace{${spacing}}\\${headerStyle}\\scshape\\raggedright\\large\\color{primary}}{}{0em}{}[\\color{primary}\\titlerule \\vspace{-5pt}]
+\\titleformat{\\section}{\\vspace{${spacing}}${headerStyle}\\scshape\\raggedright\\large\\color{primary}}{}{0em}{}[\\color{primary}\\titlerule \\vspace{-5pt}]
 
 \\newcommand{\\resumeItem}[1]{\\item\\small{#1 \\vspace{-2pt}}}
 \\newcommand{\\resumeSubheading}[4]{\\vspace{-2pt}\\item\\begin{tabular*}{\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}\\textbf{#1} & #2 \\\\ \\textit{\\small#3} & \\textit{\\small #4} \\end{tabular*}\\vspace{-7pt}}
@@ -411,7 +411,7 @@ ${iconPkg}
 \\begin{document}
 
 \\begin{center}
-    {\\Huge \\${headerStyle}\\scshape\\color{primary} ${escapeLatex(personalInfo.name)}} \\\\ \\vspace{4pt}
+    {\\Huge ${headerStyle}\\scshape\\color{primary} ${escapeLatex(personalInfo.name)}} \\\\ \\vspace{4pt}
     \\small ${phoneIcon}${escapeLatex(personalInfo.phone)} \\quad
     \\href{mailto:${personalInfo.email}}{${emailIcon}${escapeLatex(personalInfo.email)}} \\quad
     \\href{${personalInfo.linkedin}}{${linkedinIcon}LinkedIn}
@@ -484,6 +484,7 @@ function buildLatexDocument(data: LatexResumeData, personalInfo: LatexResumePers
 async function compileLatexToPdf(latex: string): Promise<ArrayBuffer> {
     const response = await fetch('https://latex.ytotech.com/builds/sync', {
         method: 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             compiler: 'pdflatex',

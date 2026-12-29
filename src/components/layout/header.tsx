@@ -2,7 +2,7 @@
 
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, Bell, Plus } from 'lucide-react';
+import { Search, Bell } from 'lucide-react';
 
 interface HeaderProps {
     title: string;
